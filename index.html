@@ -24,13 +24,44 @@
             background-color: #f4f6f9;
         }
 
+        /* 卡片與動態風險色條 */
         .building-card {
             border-left: 5px solid #dc3545;
-            transition: transform 0.15s ease;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
         }
 
         .building-card:hover {
             transform: translateY(-2px);
+            box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .08) !important;
+        }
+
+        .building-card.risk-high {
+            border-left-color: #dc3545;
+        }
+
+        .building-card.risk-medium {
+            border-left-color: #fd7e14;
+        }
+
+        .building-card.risk-low {
+            border-left-color: #198754;
+        }
+
+        /* 下拉式卡片標題區塊 */
+        .card-toggle-header {
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .collapse-chevron {
+            display: inline-block;
+            transition: transform 0.2s ease;
+            font-size: 0.85rem;
+            color: #6c757d;
+        }
+
+        .card-toggle-header[aria-expanded="true"] .collapse-chevron {
+            transform: rotate(180deg);
         }
 
         .note-box {
@@ -38,6 +69,40 @@
             border-left: 4px solid #ffc107;
             padding: 10px 14px;
             border-radius: 4px;
+        }
+
+        /* 場所防火管理表格 */
+        .fm-table th {
+            width: 34%;
+            background-color: #f8f9fa;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .fm-table td,
+        .fm-table th {
+            padding: 6px 10px;
+            vertical-align: middle;
+        }
+
+        /* 危險化學物警示區塊 */
+        .chem-box {
+            background-color: #fff5f5;
+            border: 1px solid #f5c2c7;
+            border-left: 4px solid #dc3545;
+            border-radius: 6px;
+            padding: 12px 14px;
+        }
+
+        .chem-tag {
+            display: inline-block;
+            background-color: #ffffff;
+            border: 1px solid #f1aeb5;
+            color: #842029;
+            font-size: 0.78rem;
+            padding: 2px 7px;
+            border-radius: 999px;
+            margin: 2px 3px 2px 0;
         }
 
         /* 平面圖互動檢視畫布（含手機觸控鎖定） */
@@ -68,6 +133,18 @@
             transition: transform 0.08s ease-out;
             pointer-events: none;
         }
+
+        #planLoading {
+            position: absolute;
+            inset: 0;
+            background: rgba(30, 33, 36, 0.75);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            z-index: 10;
+        }
     </style>
 </head>
 
@@ -81,9 +158,10 @@
     </nav>
 
     <div class="container pb-5">
+        <!-- 搜尋與篩選列 -->
         <div class="card shadow-sm mb-4">
             <div class="card-body">
-                <form id="searchForm" class="row g-2">
+                <form id="searchForm" class="row g-2 mb-3">
                     <div class="col-md-9">
                         <input type="text" id="keywordInput" class="form-control form-control-lg"
                             placeholder="輸入建物名稱或編號（例如：醫院、臺東大學、TT-008），留空顯示全部">
@@ -92,11 +170,44 @@
                         <button type="submit" class="btn btn-danger btn-lg">查詢建物</button>
                     </div>
                 </form>
+
+                <!-- 排序與快速篩選控制項 -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span class="small text-muted">篩選：</span>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <input type="radio" class="btn-check" name="riskFilter" id="filterAll" value="all" checked>
+                            <label class="btn btn-outline-secondary" for="filterAll">全部</label>
+
+                            <input type="radio" class="btn-check" name="riskFilter" id="filterHigh" value="high">
+                            <label class="btn btn-outline-danger" for="filterHigh">僅高風險</label>
+
+                            <input type="radio" class="btn-check" name="riskFilter" id="filterChem" value="chem">
+                            <label class="btn btn-outline-warning text-dark" for="filterChem">☣️ 毒化物場所</label>
+
+                            <input type="radio" class="btn-check" name="riskFilter" id="filterPlan" value="plan">
+                            <label class="btn btn-outline-primary" for="filterPlan">有平面圖</label>
+                        </div>
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="sortSelect" class="small text-muted mb-0">排序：</label>
+                        <select id="sortSelect" class="form-select form-select-sm" style="width: auto;">
+                            <option value="default">預設編號</option>
+                            <option value="risk_desc">危險係數（高 → 低）</option>
+                            <option value="risk_asc">危險係數（低 → 高）</option>
+                        </select>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <div id="statusText" class="text-muted mb-3">載入中...</div>
-        <div id="resultContainer" class="row g-3"></div>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div id="statusText" class="text-muted">載入中...</div>
+            <span id="offlineBadge" class="badge bg-warning text-dark d-none">📡 離線模式（顯示快取資料）</span>
+        </div>
+
+        <div id="resultContainer" class="row g-3 align-items-start"></div>
     </div>
 
     <!-- 平面圖互動檢視 Modal 視窗 -->
@@ -129,6 +240,10 @@
                     </div>
 
                     <div id="planViewport">
+                        <div id="planLoading" class="d-none">
+                            <div class="spinner-border text-light mb-2" role="status"></div>
+                            <span class="small">平面圖載入中...</span>
+                        </div>
                         <img id="planImage" src="" alt="建築物平面圖">
                     </div>
                 </div>
@@ -149,7 +264,137 @@
         const searchForm = document.getElementById("searchForm");
         const keywordInput = document.getElementById("keywordInput");
         const statusText = document.getElementById("statusText");
+        const offlineBadge = document.getElementById("offlineBadge");
         const resultContainer = document.getElementById("resultContainer");
+        const sortSelect = document.getElementById("sortSelect");
+
+        function updateOnlineStatus() {
+            offlineBadge.classList.toggle("d-none", navigator.onLine);
+        }
+        window.addEventListener("online", updateOnlineStatus);
+        window.addEventListener("offline", updateOnlineStatus);
+        updateOnlineStatus();
+
+        // 電話連結格式化（支援手機點擊直接撥號）
+        function formatPhoneLink(phone) {
+            if (!phone || phone === "無") return "";
+            const clean = phone.replace(/[^0-9+]/g, "");
+            return ` <span class="text-muted ms-2">電話：<a href="tel:${clean}" class="text-decoration-none">${phone}</a></span>`;
+        }
+
+        // 計算或讀取危險係數
+        function getRiskInfo(item) {
+            let score;
+            if (typeof item.risk_score === "number") {
+                score = item.risk_score;
+            } else {
+                score = 20;
+                if (item.age >= 30) score += 25;
+                else if (item.age >= 15) score += 12;
+
+                if (item.floors >= 5) score += 15;
+                if (item.fire_hydrant_dist_m >= 100) score += 20;
+                else if (item.fire_hydrant_dist_m >= 50) score += 10;
+
+                if (item.smoke_detector !== "是") score += 15;
+                if (item.fire_extinguisher !== "充足") score += 15;
+                if (item.hazardous_chemical && item.hazardous_chemical.chemical_count > 0) score += 15;
+                score = Math.min(100, score);
+            }
+
+            if (score >= 70) {
+                return { score, level: "high", label: `高風險 (${score})`, cardClass: "risk-high", badgeClass: "bg-danger" };
+            } else if (score >= 45) {
+                return { score, level: "medium", label: `中風險 (${score})`, cardClass: "risk-medium", badgeClass: "bg-warning text-dark" };
+            } else {
+                return { score, level: "low", label: `低風險 (${score})`, cardClass: "risk-low", badgeClass: "bg-success" };
+            }
+        }
+
+        // 渲染「場所防火管理部分」表格
+        function renderFireManagementSection(item) {
+            // 相容巢狀 fire_management 物件或扁平欄位
+            const fm = item.fire_management || (item.manager_name ? item : null);
+            if (!fm) {
+                return `<div class="small text-muted mb-3">📋 尚無場所防火管理權人資料</div>`;
+            }
+
+            const regulatedBadge = fm.is_regulated === "是"
+                ? `<span class="badge bg-danger">是（列管場所）</span>`
+                : `<span class="badge bg-secondary">否</span>`;
+
+            return `
+              <div class="mb-3">
+                <div class="fw-bold small text-dark mb-1">📋 場所防火管理部分</div>
+                <table class="table table-bordered table-sm small mb-0 fm-table">
+                  <tbody>
+                    <tr>
+                      <th>場所名稱</th>
+                      <td>${fm.venue_name || item.name}${formatPhoneLink(fm.venue_phone)}</td>
+                    </tr>
+                    <tr>
+                      <th>管理權人</th>
+                      <td>${fm.manager_name || "未記載"}${formatPhoneLink(fm.manager_phone)}</td>
+                    </tr>
+                    <tr>
+                      <th>防火管理人</th>
+                      <td>${fm.fire_manager_name || "無"}${formatPhoneLink(fm.fire_manager_phone)}</td>
+                    </tr>
+                    <tr>
+                      <th>是否為列管場所</th>
+                      <td>${regulatedBadge}</td>
+                    </tr>
+                    <tr>
+                      <th>檢修申報年分</th>
+                      <td>${fm.inspection_year || "無須申報"}</td>
+                    </tr>
+                    <tr>
+                      <th>存放化學品</th>
+                      <td><span class="text-danger fw-bold">${fm.stored_chemicals || fm.fm_stored_chemicals || "無"}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            `;
+        }
+
+        // 渲染「申報危險化學物資訊」警示區塊
+        function renderHazardousChemicalSection(chem) {
+            if (!chem) {
+                return `
+                  <div class="alert alert-light border small py-2 mb-3 text-muted">
+                    ☣️ <strong>申報危險化學物：</strong>查無列管毒化物／優先管理化學品申報紀錄
+                  </div>
+                `;
+            }
+
+            const chemItems = (chem.chemical_list || "")
+                .split(/[、,，]/)
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            const tagsHtml = chemItems.map(c => `<span class="chem-tag">${c}</span>`).join("");
+
+            return `
+              <div class="chem-box small mb-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-2">
+                  <strong class="text-danger">☣️ 申報危險化學物資訊（全縣排名 #${chem.rank_no || "-"}）</strong>
+                  <div>
+                    <span class="badge bg-danger">物質 ${chem.chemical_count || chemItems.length} 種</span>
+                    <span class="badge bg-dark">申報 ${chem.record_count || "-"} 筆</span>
+                  </div>
+                </div>
+                <div class="mb-2">
+                  <div class="text-muted mb-1"><strong>化學物質清單：</strong></div>
+                  <div>${tagsHtml || "無詳細清單"}</div>
+                </div>
+                <div class="text-muted" style="font-size: 0.78rem;">
+                  <div><strong>出現批次：</strong>${chem.batches || "無"}</div>
+                  <div><strong>資料來源：</strong>${chem.source_systems || "無"}</div>
+                </div>
+              </div>
+            `;
+        }
 
         async function fetchBuildings(keyword = "") {
             statusText.textContent = "查詢資料庫中...";
@@ -160,22 +405,52 @@
                 const response = await fetch(url);
                 if (!response.ok) throw new Error(`HTTP 錯誤: ${response.status}`);
 
-                currentBuildingsData = await response.json();
-                renderCards(currentBuildingsData);
+                const data = await response.json();
+                currentBuildingsData = data.map(item => ({
+                    ...item,
+                    _risk: getRiskInfo(item)
+                }));
+
+                applyFiltersAndRender();
             } catch (error) {
                 statusText.innerHTML = `<span class="text-danger">連線失敗：${error.message}</span>`;
             }
         }
 
+        function applyFiltersAndRender() {
+            const filterValue = document.querySelector('input[name="riskFilter"]:checked').value;
+            const sortValue = sortSelect.value;
+
+            let filtered = currentBuildingsData.filter(item => {
+                if (filterValue === "high") return item._risk.level === "high";
+                if (filterValue === "chem") return Boolean(item.hazardous_chemical);
+                if (filterValue === "plan") return item.plans && item.plans.length > 0;
+                return true;
+            });
+
+            if (sortValue === "risk_desc") {
+                filtered.sort((a, b) => b._risk.score - a._risk.score);
+            } else if (sortValue === "risk_asc") {
+                filtered.sort((a, b) => a._risk.score - b._risk.score);
+            }
+
+            renderCards(filtered);
+        }
+
         function renderCards(buildings) {
+            resultContainer.innerHTML = "";
+
             if (!buildings || buildings.length === 0) {
                 statusText.textContent = "查無符合條件的建築物資料。";
                 return;
             }
 
-            statusText.textContent = `共找到 ${buildings.length} 筆建物資料：`;
+            statusText.textContent = `共找到 ${buildings.length} 筆建物資料（點擊卡片展開詳細資訊）：`;
 
-            buildings.forEach((item, index) => {
+            buildings.forEach((item, idx) => {
+                const risk = item._risk;
+                const collapseId = `buildingCollapse-${idx}`;
+
                 const extBadge = item.fire_extinguisher === "充足"
                     ? `<span class="badge bg-success">滅火器：充足</span>`
                     : `<span class="badge bg-warning text-dark">滅火器：${item.fire_extinguisher}</span>`;
@@ -184,44 +459,68 @@
                     ? `<span class="badge bg-primary">偵煙器：有</span>`
                     : `<span class="badge bg-secondary">偵煙器：無</span>`;
 
+                const chemBadge = item.hazardous_chemical
+                    ? `<span class="badge bg-danger">☣️ 毒化物 (${item.hazardous_chemical.chemical_count}種)</span>`
+                    : "";
+
                 const mapUrl = `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
 
                 const hasPlans = item.plans && item.plans.length > 0;
                 const planButtonHtml = hasPlans
-                    ? `<button type="button" class="btn btn-primary btn-sm" onclick="openPlanModal(${index})">📐 平面圖 (${item.plans.length}層)</button>`
+                    ? `<button type="button" class="btn btn-primary btn-sm" onclick="openPlanModal('${item.id}')">📐 平面圖 (${item.plans.length}層)</button>`
                     : `<button type="button" class="btn btn-outline-secondary btn-sm" disabled>無平面圖</button>`;
 
                 const col = document.createElement("div");
                 col.className = "col-md-6";
                 col.innerHTML = `
-          <div class="card shadow-sm h-100 building-card">
+          <div class="card shadow-sm building-card ${risk.cardClass}">
             <div class="card-body">
-              <div class="d-flex justify-content-between align-items-start mb-2">
-                <div>
-                  <span class="badge bg-dark me-1">${item.id}</span>
-                  <span class="badge bg-info text-dark">${item.usage_type}</span>
+              <!-- 預設顯示區塊（點擊展開/收合） -->
+              <div class="card-toggle-header" data-bs-toggle="collapse" data-bs-target="#${collapseId}" aria-expanded="false" aria-controls="${collapseId}">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-1 mb-2">
+                  <div class="d-flex flex-wrap gap-1">
+                    <span class="badge bg-dark">${item.id}</span>
+                    <span class="badge bg-info text-dark">${item.usage_type}</span>
+                    <span class="badge ${risk.badgeClass}">🔥 ${risk.label}</span>
+                    ${chemBadge}
+                  </div>
+                  <div>${smokeBadge} ${extBadge}</div>
                 </div>
-                <div>${smokeBadge} ${extBadge}</div>
-              </div>
-              
-              <h5 class="card-title fw-bold mb-1">${item.name}</h5>
-              <p class="text-muted small mb-3">📍 ${item.address}</p>
-
-              <ul class="list-group list-group-flush small mb-3">
-                <li class="list-group-item px-0"><strong>建築結構：</strong>${item.structure}（地上 ${item.floors} 層 / 屋齡 ${item.age} 年）</li>
-                <li class="list-group-item px-0"><strong>最近消防栓：</strong>距離約 <span class="text-danger fw-bold">${item.fire_hydrant_dist_m}</span> 公尺</li>
-                <li class="list-group-item px-0"><strong>存放危險/特殊物品：</strong>${item.stored_materials || "無特殊記載"}</li>
-              </ul>
-
-              <div class="note-box small mb-3">
-                <strong>⚠️ 急救/搶救重點：</strong>${item.notes || "無"}
+                
+                <div class="d-flex justify-content-between align-items-end">
+                  <div>
+                    <h5 class="card-title fw-bold mb-1">${item.name}</h5>
+                    <p class="text-muted small mb-0">📍 ${item.address}</p>
+                  </div>
+                  <span class="collapse-chevron ms-2" title="展開詳細資訊">▼</span>
+                </div>
               </div>
 
-              <div class="d-flex justify-content-between align-items-center">
-                <span class="text-muted small">座標：${item.lat}, ${item.lng}</span>
-                <div class="d-flex gap-2">
-                  ${planButtonHtml}
-                  <a href="${mapUrl}" target="_blank" class="btn btn-outline-danger btn-sm">🗺️ 地圖定位</a>
+              <!-- 預設隱藏區塊（點擊後展開） -->
+              <div class="collapse" id="${collapseId}">
+                <hr class="my-3">
+                <ul class="list-group list-group-flush small mb-3">
+                  <li class="list-group-item px-0"><strong>建築結構：</strong>${item.structure}（地上 ${item.floors} 層 / 屋齡 ${item.age} 年）</li>
+                  <li class="list-group-item px-0"><strong>最近消防栓：</strong>距離約 <span class="text-danger fw-bold">${item.fire_hydrant_dist_m}</span> 公尺</li>
+                  <li class="list-group-item px-0"><strong>存放危險/特殊物品：</strong>${item.stored_materials || "無特殊記載"}</li>
+                </ul>
+
+                <!-- 場所防火管理權人表格 -->
+                ${renderFireManagementSection(item)}
+
+                <!-- 申報危險化學物資訊 -->
+                ${renderHazardousChemicalSection(item.hazardous_chemical)}
+
+                <div class="note-box small mb-3">
+                  <strong>⚠️ 急救/搶救重點：</strong>${item.notes || "無"}
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                  <span class="text-muted small">座標：${item.lat}, ${item.lng}</span>
+                  <div class="d-flex gap-2">
+                    ${planButtonHtml}
+                    <a href="${mapUrl}" target="_blank" class="btn btn-outline-danger btn-sm">🗺️ 地圖定位</a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -235,6 +534,7 @@
         const planModal = new bootstrap.Modal(document.getElementById('planModal'));
         const planViewport = document.getElementById('planViewport');
         const planImage = document.getElementById('planImage');
+        const planLoading = document.getElementById('planLoading');
         const floorButtons = document.getElementById('floorButtons');
 
         let scale = 1;
@@ -245,8 +545,18 @@
         let startX = 0;
         let startY = 0;
 
-        function openPlanModal(buildingIndex) {
-            const building = currentBuildingsData[buildingIndex];
+        planImage.addEventListener('load', () => planLoading.classList.add('d-none'));
+        planImage.addEventListener('error', () => planLoading.classList.add('d-none'));
+
+        function loadPlanImage(url) {
+            planLoading.classList.remove('d-none');
+            planImage.src = url;
+        }
+
+        function openPlanModal(buildingId) {
+            const building = currentBuildingsData.find(b => b.id === buildingId);
+            if (!building || !building.plans || building.plans.length === 0) return;
+
             document.getElementById('planModalTitle').textContent = `📐 ${building.name} (${building.id}) - 建築平面圖`;
 
             floorButtons.innerHTML = "";
@@ -260,7 +570,7 @@
             });
 
             resetTransform();
-            planImage.src = building.plans[0].image_url;
+            loadPlanImage(building.plans[0].image_url);
             planModal.show();
         }
 
@@ -273,7 +583,7 @@
             activeBtn.classList.add('btn-danger');
 
             resetTransform();
-            planImage.src = imageUrl;
+            loadPlanImage(imageUrl);
         }
 
         function updateTransform() {
@@ -298,14 +608,12 @@
             updateTransform();
         }
 
-        // 電腦滑鼠滾輪縮放
         planViewport.addEventListener('wheel', (e) => {
             e.preventDefault();
             const delta = e.deltaY < 0 ? 0.15 : -0.15;
             zoomPlan(delta);
         }, { passive: false });
 
-        // 電腦滑鼠拖曳平移
         planViewport.addEventListener('mousedown', (e) => {
             isDragging = true;
             startX = e.clientX - translateX;
@@ -323,7 +631,6 @@
             isDragging = false;
         });
 
-        // 手機 / 平板觸控手勢（單指平移 + 雙指捏合縮放）
         let initialPinchDistance = 0;
         let initialScale = 1;
 
@@ -371,15 +678,19 @@
             }
         });
 
-        // 表單搜尋與預設載入
         searchForm.addEventListener("submit", (e) => {
             e.preventDefault();
             fetchBuildings(keywordInput.value.trim());
         });
 
+        document.querySelectorAll('input[name="riskFilter"]').forEach(radio => {
+            radio.addEventListener("change", applyFiltersAndRender);
+        });
+
+        sortSelect.addEventListener("change", applyFiltersAndRender);
+
         fetchBuildings();
 
-        // 註冊 PWA Service Worker
         if ("serviceWorker" in navigator) {
             window.addEventListener("load", () => {
                 navigator.serviceWorker.register("./sw.js")
