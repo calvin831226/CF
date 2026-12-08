@@ -1,6 +1,6 @@
-const STATIC_CACHE = "taitung-fire-static-v1";
-const API_CACHE = "taitung-fire-api-v1";
-const IMAGE_CACHE = "taitung-fire-images-v1";
+const STATIC_CACHE = "taitung-fire-static-v3";
+const API_CACHE = "taitung-fire-api-v3";
+const IMAGE_CACHE = "taitung-fire-images-v3";
 
 const STATIC_ASSETS = [
     "./",
