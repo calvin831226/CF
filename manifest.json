@@ -1,0 +1,25 @@
+{
+    "name": "臺東縣消防急救建物資訊查詢系統",
+    "short_name": "臺東消防圖資",
+    "description": "臺東縣建築物基本資料、消防栓位置與平面圖即時查詢系統",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f4f6f9",
+    "theme_color": "#dc3545",
+    "icons": [
+        {
+            "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%23dc3545'/%3E%3Cpath fill='%23ffffff' d='M216 112h80v104h104v80H296v104h-80V296H112v-80h104z'/%3E%3C/svg%3E",
+            "sizes": "192x192",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        },
+        {
+            "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%23dc3545'/%3E%3Cpath fill='%23ffffff' d='M216 112h80v104h104v80H296v104h-80V296H112v-80h104z'/%3E%3C/svg%3E",
+            "sizes": "512x512",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ]
+}

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>臺東縣消防急救建物資訊查詢系統</title>
+
+    <!-- PWA 安裝設定 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#dc3545">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="臺東消防圖資">
+    <link rel="apple-touch-icon"
+        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%23dc3545'/%3E%3Cpath fill='%23ffffff' d='M216 112h80v104h104v80H296v104h-80V296H112v-80h104z'/%3E%3C/svg%3E">
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: "LXGW WenKai TC", sans-serif;
+            background-color: #f4f6f9;
+        }
+
+        .building-card {
+            border-left: 5px solid #dc3545;
+            transition: transform 0.15s ease;
+        }
+
+        .building-card:hover {
+            transform: translateY(-2px);
+        }
+
+        .note-box {
+            background-color: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 10px 14px;
+            border-radius: 4px;
+        }
+
+        /* 平面圖互動檢視畫布（含手機觸控鎖定） */
+        #planViewport {
+            width: 100%;
+            height: 65vh;
+            background-color: #1e2124;
+            background-image: radial-gradient(#343a40 1px, transparent 1px);
+            background-size: 20px 20px;
+            overflow: hidden;
+            position: relative;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+            touch-action: none;
+        }
+
+        #planViewport:active {
+            cursor: grabbing;
+        }
+
+        #planImage {
+            max-width: 90%;
+            max-height: 90%;
+            transform-origin: center center;
+            transition: transform 0.08s ease-out;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav class="navbar navbar-dark bg-danger shadow-sm mb-4">
+        <div class="container">
+            <span class="navbar-brand mb-0 h1">🚒 臺東縣消防急救建物資訊查詢</span>
+            <span class="text-white-50 small">Workers + D1 + R2 全雲端架構</span>
+        </div>
+    </nav>
+
+    <div class="container pb-5">
+        <div class="card shadow-sm mb-4">
+            <div class="card-body">
+                <form id="searchForm" class="row g-2">
+                    <div class="col-md-9">
+                        <input type="text" id="keywordInput" class="form-control form-control-lg"
+                            placeholder="輸入建物名稱或編號（例如：醫院、臺東大學、TT-008），留空顯示全部">
+                    </div>
+                    <div class="col-md-3 d-grid">
+                        <button type="submit" class="btn btn-danger btn-lg">查詢建物</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div id="statusText" class="text-muted mb-3">載入中...</div>
+        <div id="resultContainer" class="row g-3"></div>
+    </div>
+
+    <!-- 平面圖互動檢視 Modal 視窗 -->
+    <div class="modal fade" id="planModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title" id="planModalTitle">建物平面圖檢視</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body p-0">
+                    <div
+                        class="bg-light border-bottom p-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div id="floorButtons" class="btn-group" role="group"></div>
+
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary" onclick="zoomPlan(0.2)">➕
+                                放大</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="zoomPlan(-0.2)">➖
+                                縮小</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="rotatePlan(-90)">↺
+                                左轉90°</button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="rotatePlan(90)">↻
+                                右轉90°</button>
+                            <button type="button" class="btn btn-outline-danger" onclick="resetTransform()">🔄
+                                重設視角</button>
+                        </div>
+                    </div>
+
+                    <div id="planViewport">
+                        <img id="planImage" src="" alt="建築物平面圖">
+                    </div>
+                </div>
+
+                <div class="modal-footer py-2 bg-light justify-content-between">
+                    <span class="text-muted small">💡 操作提示：電腦可用「滾輪縮放、左鍵拖曳」；手機/平板可用「雙指捏合縮放、單指拖曳」</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">關閉視窗</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const API_URL = "https://taitung-building-api.calvin831226.workers.dev/";
+        let currentBuildingsData = [];
+
+        const searchForm = document.getElementById("searchForm");
+        const keywordInput = document.getElementById("keywordInput");
+        const statusText = document.getElementById("statusText");
+        const resultContainer = document.getElementById("resultContainer");
+
+        async function fetchBuildings(keyword = "") {
+            statusText.textContent = "查詢資料庫中...";
+            resultContainer.innerHTML = "";
+
+            try {
+                const url = keyword ? `${API_URL}?q=${encodeURIComponent(keyword)}` : API_URL;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`HTTP 錯誤: ${response.status}`);
+
+                currentBuildingsData = await response.json();
+                renderCards(currentBuildingsData);
+            } catch (error) {
+                statusText.innerHTML = `<span class="text-danger">連線失敗：${error.message}</span>`;
+            }
+        }
+
+        function renderCards(buildings) {
+            if (!buildings || buildings.length === 0) {
+                statusText.textContent = "查無符合條件的建築物資料。";
+                return;
+            }
+
+            statusText.textContent = `共找到 ${buildings.length} 筆建物資料：`;
+
+            buildings.forEach((item, index) => {
+                const extBadge = item.fire_extinguisher === "充足"
+                    ? `<span class="badge bg-success">滅火器：充足</span>`
+                    : `<span class="badge bg-warning text-dark">滅火器：${item.fire_extinguisher}</span>`;
+
+                const smokeBadge = item.smoke_detector === "是"
+                    ? `<span class="badge bg-primary">偵煙器：有</span>`
+                    : `<span class="badge bg-secondary">偵煙器：無</span>`;
+
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=${item.lat},${item.lng}`;
+
+                const hasPlans = item.plans && item.plans.length > 0;
+                const planButtonHtml = hasPlans
+                    ? `<button type="button" class="btn btn-primary btn-sm" onclick="openPlanModal(${index})">📐 平面圖 (${item.plans.length}層)</button>`
+                    : `<button type="button" class="btn btn-outline-secondary btn-sm" disabled>無平面圖</button>`;
+
+                const col = document.createElement("div");
+                col.className = "col-md-6";
+                col.innerHTML = `
+          <div class="card shadow-sm h-100 building-card">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <div>
+                  <span class="badge bg-dark me-1">${item.id}</span>
+                  <span class="badge bg-info text-dark">${item.usage_type}</span>
+                </div>
+                <div>${smokeBadge} ${extBadge}</div>
+              </div>
+              
+              <h5 class="card-title fw-bold mb-1">${item.name}</h5>
+              <p class="text-muted small mb-3">📍 ${item.address}</p>
+
+              <ul class="list-group list-group-flush small mb-3">
+                <li class="list-group-item px-0"><strong>建築結構：</strong>${item.structure}（地上 ${item.floors} 層 / 屋齡 ${item.age} 年）</li>
+                <li class="list-group-item px-0"><strong>最近消防栓：</strong>距離約 <span class="text-danger fw-bold">${item.fire_hydrant_dist_m}</span> 公尺</li>
+                <li class="list-group-item px-0"><strong>存放危險/特殊物品：</strong>${item.stored_materials || "無特殊記載"}</li>
+              </ul>
+
+              <div class="note-box small mb-3">
+                <strong>⚠️ 急救/搶救重點：</strong>${item.notes || "無"}
+              </div>
+
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted small">座標：${item.lat}, ${item.lng}</span>
+                <div class="d-flex gap-2">
+                  ${planButtonHtml}
+                  <a href="${mapUrl}" target="_blank" class="btn btn-outline-danger btn-sm">🗺️ 地圖定位</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+                resultContainer.appendChild(col);
+            });
+        }
+
+        // ================= 平面圖互動檢視器邏輯 =================
+        const planModal = new bootstrap.Modal(document.getElementById('planModal'));
+        const planViewport = document.getElementById('planViewport');
+        const planImage = document.getElementById('planImage');
+        const floorButtons = document.getElementById('floorButtons');
+
+        let scale = 1;
+        let rotation = 0;
+        let translateX = 0;
+        let translateY = 0;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+
+        function openPlanModal(buildingIndex) {
+            const building = currentBuildingsData[buildingIndex];
+            document.getElementById('planModalTitle').textContent = `📐 ${building.name} (${building.id}) - 建築平面圖`;
+
+            floorButtons.innerHTML = "";
+            building.plans.forEach((plan, idx) => {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = `btn btn-sm ${idx === 0 ? 'btn-danger' : 'btn-outline-danger'}`;
+                btn.textContent = plan.floor_name;
+                btn.onclick = () => switchFloor(plan.image_url, btn);
+                floorButtons.appendChild(btn);
+            });
+
+            resetTransform();
+            planImage.src = building.plans[0].image_url;
+            planModal.show();
+        }
+
+        function switchFloor(imageUrl, activeBtn) {
+            Array.from(floorButtons.children).forEach(b => {
+                b.classList.remove('btn-danger');
+                b.classList.add('btn-outline-danger');
+            });
+            activeBtn.classList.remove('btn-outline-danger');
+            activeBtn.classList.add('btn-danger');
+
+            resetTransform();
+            planImage.src = imageUrl;
+        }
+
+        function updateTransform() {
+            planImage.style.transform = `translate(${translateX}px, ${translateY}px) rotate(${rotation}deg) scale(${scale})`;
+        }
+
+        function zoomPlan(delta) {
+            scale = Math.min(Math.max(0.4, scale + delta), 5);
+            updateTransform();
+        }
+
+        function rotatePlan(deg) {
+            rotation = (rotation + deg) % 360;
+            updateTransform();
+        }
+
+        function resetTransform() {
+            scale = 1;
+            rotation = 0;
+            translateX = 0;
+            translateY = 0;
+            updateTransform();
+        }
+
+        // 電腦滑鼠滾輪縮放
+        planViewport.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 0.15 : -0.15;
+            zoomPlan(delta);
+        }, { passive: false });
+
+        // 電腦滑鼠拖曳平移
+        planViewport.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            startX = e.clientX - translateX;
+            startY = e.clientY - translateY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            translateX = e.clientX - startX;
+            translateY = e.clientY - startY;
+            updateTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // 手機 / 平板觸控手勢（單指平移 + 雙指捏合縮放）
+        let initialPinchDistance = 0;
+        let initialScale = 1;
+
+        function getTouchDistance(touches) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            return Math.hypot(dx, dy);
+        }
+
+        planViewport.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                isDragging = true;
+                startX = e.touches[0].clientX - translateX;
+                startY = e.touches[0].clientY - translateY;
+            } else if (e.touches.length === 2) {
+                isDragging = false;
+                initialPinchDistance = getTouchDistance(e.touches);
+                initialScale = scale;
+            }
+        }, { passive: false });
+
+        planViewport.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && isDragging) {
+                translateX = e.touches[0].clientX - startX;
+                translateY = e.touches[0].clientY - startY;
+                updateTransform();
+            } else if (e.touches.length === 2 && initialPinchDistance > 0) {
+                const currentDistance = getTouchDistance(e.touches);
+                const pinchRatio = currentDistance / initialPinchDistance;
+                scale = Math.min(Math.max(0.4, initialScale * pinchRatio), 5);
+                updateTransform();
+            }
+        }, { passive: false });
+
+        planViewport.addEventListener('touchend', (e) => {
+            if (e.touches.length === 0) {
+                isDragging = false;
+                initialPinchDistance = 0;
+            } else if (e.touches.length === 1) {
+                isDragging = true;
+                startX = e.touches[0].clientX - translateX;
+                startY = e.touches[0].clientY - translateY;
+                initialPinchDistance = 0;
+            }
+        });
+
+        // 表單搜尋與預設載入
+        searchForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            fetchBuildings(keywordInput.value.trim());
+        });
+
+        fetchBuildings();
+
+        // 註冊 PWA Service Worker
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
+                navigator.serviceWorker.register("./sw.js")
+                    .then(() => console.log("PWA Service Worker 註冊成功"))
+                    .catch((err) => console.error("Service Worker 註冊失敗:", err));
+            });
+        }
+    </script>
+</body>
+
+</html>
