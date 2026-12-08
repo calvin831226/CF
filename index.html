@@ -24,7 +24,6 @@
             background-color: #f4f6f9;
         }
 
-        /* 卡片與動態風險色條 */
         .building-card {
             border-left: 5px solid #dc3545;
             transition: transform 0.15s ease, box-shadow 0.15s ease;
@@ -47,7 +46,6 @@
             border-left-color: #198754;
         }
 
-        /* 下拉式卡片標題區塊 */
         .card-toggle-header {
             cursor: pointer;
             user-select: none;
@@ -73,7 +71,7 @@
 
         /* 場所防火管理表格 */
         .fm-table th {
-            width: 34%;
+            width: 32%;
             background-color: #f8f9fa;
             font-weight: 700;
             white-space: nowrap;
@@ -85,27 +83,23 @@
             vertical-align: middle;
         }
 
-        /* 危險化學物警示區塊 */
-        .chem-box {
+        /* 化學品燃燒特性與搶救表格（對應附圖2樣式） */
+        .chem-prop-table th {
             background-color: #fff5f5;
-            border: 1px solid #f5c2c7;
-            border-left: 4px solid #dc3545;
-            border-radius: 6px;
-            padding: 12px 14px;
-        }
-
-        .chem-tag {
-            display: inline-block;
-            background-color: #ffffff;
-            border: 1px solid #f1aeb5;
             color: #842029;
-            font-size: 0.78rem;
-            padding: 2px 7px;
-            border-radius: 999px;
-            margin: 2px 3px 2px 0;
+            font-weight: 700;
+            white-space: nowrap;
+            width: 22%;
         }
 
-        /* 平面圖互動檢視畫布（含手機觸控鎖定） */
+        .chem-prop-table td,
+        .chem-prop-table th {
+            padding: 6px 9px;
+            vertical-align: middle;
+            border-color: #dee2e6;
+        }
+
+        /* 平面圖互動檢視畫布 */
         #planViewport {
             width: 100%;
             height: 65vh;
@@ -171,7 +165,6 @@
                     </div>
                 </form>
 
-                <!-- 排序與快速篩選控制項 -->
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <span class="small text-muted">篩選：</span>
@@ -260,6 +253,7 @@
     <script>
         const API_URL = "https://taitung-building-api.calvin831226.workers.dev/";
         let currentBuildingsData = [];
+        let displayedBuildingsData = [];
 
         const searchForm = document.getElementById("searchForm");
         const keywordInput = document.getElementById("keywordInput");
@@ -275,14 +269,12 @@
         window.addEventListener("offline", updateOnlineStatus);
         updateOnlineStatus();
 
-        // 電話連結格式化（支援手機點擊直接撥號）
         function formatPhoneLink(phone) {
             if (!phone || phone === "無") return "";
             const clean = phone.replace(/[^0-9+]/g, "");
             return ` <span class="text-muted ms-2">電話：<a href="tel:${clean}" class="text-decoration-none">${phone}</a></span>`;
         }
 
-        // 計算或讀取危險係數
         function getRiskInfo(item) {
             let score;
             if (typeof item.risk_score === "number") {
@@ -313,7 +305,6 @@
 
         // 渲染「場所防火管理部分」表格
         function renderFireManagementSection(item) {
-            // 相容巢狀 fire_management 物件或扁平欄位
             const fm = item.fire_management || (item.manager_name ? item : null);
             if (!fm) {
                 return `<div class="small text-muted mb-3">📋 尚無場所防火管理權人資料</div>`;
@@ -323,6 +314,9 @@
                 ? `<span class="badge bg-danger">是（列管場所）</span>`
                 : `<span class="badge bg-secondary">否</span>`;
 
+            // 存放化學品與真實申報清單同步
+            const chemNames = (item.hazardous_chemical && item.hazardous_chemical.chemical_list) || "無申報化學品";
+
             return `
               <div class="mb-3">
                 <div class="fw-bold small text-dark mb-1">📋 場所防火管理部分</div>
@@ -330,68 +324,136 @@
                   <tbody>
                     <tr>
                       <th>場所名稱</th>
-                      <td>${fm.venue_name || item.name}${formatPhoneLink(fm.venue_phone)}</td>
+                      <td>${item.name}${formatPhoneLink(fm.venue_phone)}</td>
                     </tr>
                     <tr>
-                        <th>管理權人</th>
-                        <td>${fm.manager_name || "未記載"}${formatPhoneLink(fm.manager_phone)}</td>
-                        </tr>
-                        <tr>
-                        <th>防火管理人</th>
-                        <td>${fm.fire_manager_name || "無"}${formatPhoneLink(fm.fire_manager_phone)}</td>
-                        </tr>
-                        <tr>
-                        <th>是否為列管場所</th>
-                        <td>${regulatedBadge}</td>
-                        </tr>
-                        <tr>
-                        <th>檢修申報年分</th>
-                        <td>${fm.inspection_year || "無須申報"}</td>
-                        </tr>
-                        <tr>
-                        <th>存放化學品</th>
-                        <td><span class="text-danger fw-bold">${(item.hazardous_chemical && item.hazardous_chemical.chemical_list) || "無申報化學品"
-                }</span></td>
-                        </tr>
+                      <th>管理權人</th>
+                      <td>${fm.manager_name || "未記載"}${formatPhoneLink(fm.manager_phone)}</td>
+                    </tr>
+                    <tr>
+                      <th>防火管理人</th>
+                      <td>${fm.fire_manager_name || "無"}${formatPhoneLink(fm.fire_manager_phone)}</td>
+                    </tr>
+                    <tr>
+                      <th>是否為列管場所</th>
+                      <td>${regulatedBadge}</td>
+                    </tr>
+                    <tr>
+                      <th>檢修申報年分</th>
+                      <td>${fm.inspection_year || "無須申報"}</td>
+                    </tr>
+                    <tr>
+                      <th>存放化學品</th>
+                      <td><span class="text-danger fw-bold">${chemNames}</span></td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
             `;
         }
 
-        // 渲染「申報危險化學物資訊」警示區塊
-        function renderHazardousChemicalSection(chem) {
-            if (!chem) {
+        // 產生單一化學品的理化特性表格 HTML（對應附圖2格式）
+        function buildChemicalPropertyTableHtml(prop) {
+            if (!prop) return "";
+            return `
+              <table class="table table-bordered table-sm small mb-0 chem-prop-table">
+                <tbody>
+                  <tr>
+                    <th>化學品名稱</th>
+                    <td colspan="3" class="fw-bold text-danger">${prop.chemical_name}</td>
+                  </tr>
+                  <tr>
+                    <th>特性</th>
+                    <td colspan="3">${prop.properties || "-"}</td>
+                  </tr>
+                  <tr>
+                    <th>分類</th>
+                    <td>${prop.category || "-"}</td>
+                    <th>PH 值</th>
+                    <td>${prop.ph_value || "-"}</td>
+                  </tr>
+                  <tr>
+                    <th>沸點</th>
+                    <td>${prop.boiling_point || "-"}</td>
+                    <th>閃火點</th>
+                    <td class="fw-bold text-danger">${prop.flash_point || "-"}</td>
+                  </tr>
+                  <tr>
+                    <th>自燃溫度</th>
+                    <td>${prop.autoignition_temp || "-"}</td>
+                    <th>爆炸界限</th>
+                    <td>${prop.explosive_limits || "-"}</td>
+                  </tr>
+                  <tr>
+                    <th>適用滅火劑</th>
+                    <td colspan="3" class="fw-bold text-primary">${prop.extinguishing_agents || "-"}</td>
+                  </tr>
+                  <tr>
+                    <th>特殊危害</th>
+                    <td colspan="3" class="text-danger">${prop.special_hazards || "-"}</td>
+                  </tr>
+                </tbody>
+              </table>
+            `;
+        }
+
+        // 切換卡片內的化學品分頁
+        function selectChemicalTab(cardIdx, chemIdx, btnEl) {
+            const building = displayedBuildingsData[cardIdx];
+            if (!building || !building.hazardous_chemical) return;
+            const prop = building.hazardous_chemical.chemical_details[chemIdx];
+
+            const container = document.getElementById(`chemTableContainer-${cardIdx}`);
+            if (container) {
+                container.innerHTML = buildChemicalPropertyTableHtml(prop);
+            }
+
+            const tabGroup = document.getElementById(`chemTabs-${cardIdx}`);
+            if (tabGroup) {
+                Array.from(tabGroup.querySelectorAll("button")).forEach(b => {
+                    b.classList.remove("btn-danger");
+                    b.classList.add("btn-outline-danger");
+                });
+                btnEl.classList.remove("btn-outline-danger");
+                btnEl.classList.add("btn-danger");
+            }
+        }
+
+        // 渲染「危險化學物燃燒特性與滅火對策」區塊
+        function renderChemicalPropertiesSection(chem, cardIdx) {
+            if (!chem || !chem.chemical_details || chem.chemical_details.length === 0) {
                 return `
                   <div class="alert alert-light border small py-2 mb-3 text-muted">
-                    ☣️ <strong>申報危險化學物：</strong>查無列管毒化物／優先管理化學品申報紀錄
+                    ☣️ <strong>化學品燃燒特性：</strong>查無列管危險化學物申報紀錄
                   </div>
                 `;
             }
 
-            const chemItems = (chem.chemical_list || "")
-                .split(/[、,，]/)
-                .map(s => s.trim())
-                .filter(Boolean);
-
-            const tagsHtml = chemItems.map(c => `<span class="chem-tag">${c}</span>`).join("");
+            const details = chem.chemical_details;
+            const selectorHtml = details.length > 1
+                ? `
+                  <div id="chemTabs-${cardIdx}" class="d-flex flex-wrap gap-1 mb-2">
+                    ${details.map((d, i) => `
+                      <button type="button"
+                        class="btn btn-sm py-0 px-2 ${i === 0 ? "btn-danger" : "btn-outline-danger"}"
+                        style="font-size: 0.78rem;"
+                        onclick="selectChemicalTab(${cardIdx}, ${i}, this)">
+                        ${d.chemical_name}
+                      </button>
+                    `).join("")}
+                  </div>
+                `
+                : "";
 
             return `
-              <div class="chem-box small mb-3">
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mb-2">
-                  <strong class="text-danger">☣️ 申報危險化學物資訊（全縣排名 #${chem.rank_no || "-"}）</strong>
-                  <div>
-                    <span class="badge bg-danger">物質 ${chem.chemical_count || chemItems.length} 種</span>
-                    <span class="badge bg-dark">申報 ${chem.record_count || "-"} 筆</span>
-                  </div>
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <span class="fw-bold small text-danger">☣️ 化學品燃燒特性與搶救資材（共 ${details.length} 種）</span>
+                  <span class="text-muted" style="font-size: 0.75rem;">點擊物質名稱可切換檢視</span>
                 </div>
-                <div class="mb-2">
-                  <div class="text-muted mb-1"><strong>化學物質清單：</strong></div>
-                  <div>${tagsHtml || "無詳細清單"}</div>
-                </div>
-                <div class="text-muted" style="font-size: 0.78rem;">
-                  <div><strong>出現批次：</strong>${chem.batches || "無"}</div>
-                  <div><strong>資料來源：</strong>${chem.source_systems || "無"}</div>
+                ${selectorHtml}
+                <div id="chemTableContainer-${cardIdx}">
+                  ${buildChemicalPropertyTableHtml(details[0])}
                 </div>
               </div>
             `;
@@ -435,6 +497,7 @@
                 filtered.sort((a, b) => a._risk.score - b._risk.score);
             }
 
+            displayedBuildingsData = filtered;
             renderCards(filtered);
         }
 
@@ -509,8 +572,8 @@
                 <!-- 場所防火管理權人表格 -->
                 ${renderFireManagementSection(item)}
 
-                <!-- 申報危險化學物資訊 -->
-                ${renderHazardousChemicalSection(item.hazardous_chemical)}
+                <!-- 化學品燃燒特性與搶救資材表格 -->
+                ${renderChemicalPropertiesSection(item.hazardous_chemical, idx)}
 
                 <div class="note-box small mb-3">
                   <strong>⚠️ 急救/搶救重點：</strong>${item.notes || "無"}
