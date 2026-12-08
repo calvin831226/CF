@@ -333,25 +333,26 @@
                       <td>${fm.venue_name || item.name}${formatPhoneLink(fm.venue_phone)}</td>
                     </tr>
                     <tr>
-                      <th>管理權人</th>
-                      <td>${fm.manager_name || "未記載"}${formatPhoneLink(fm.manager_phone)}</td>
-                    </tr>
-                    <tr>
-                      <th>防火管理人</th>
-                      <td>${fm.fire_manager_name || "無"}${formatPhoneLink(fm.fire_manager_phone)}</td>
-                    </tr>
-                    <tr>
-                      <th>是否為列管場所</th>
-                      <td>${regulatedBadge}</td>
-                    </tr>
-                    <tr>
-                      <th>檢修申報年分</th>
-                      <td>${fm.inspection_year || "無須申報"}</td>
-                    </tr>
-                    <tr>
-                      <th>存放化學品</th>
-                      <td><span class="text-danger fw-bold">${fm.stored_chemicals || fm.fm_stored_chemicals || "無"}</span></td>
-                    </tr>
+                        <th>管理權人</th>
+                        <td>${fm.manager_name || "未記載"}${formatPhoneLink(fm.manager_phone)}</td>
+                        </tr>
+                        <tr>
+                        <th>防火管理人</th>
+                        <td>${fm.fire_manager_name || "無"}${formatPhoneLink(fm.fire_manager_phone)}</td>
+                        </tr>
+                        <tr>
+                        <th>是否為列管場所</th>
+                        <td>${regulatedBadge}</td>
+                        </tr>
+                        <tr>
+                        <th>檢修申報年分</th>
+                        <td>${fm.inspection_year || "無須申報"}</td>
+                        </tr>
+                        <tr>
+                        <th>存放化學品</th>
+                        <td><span class="text-danger fw-bold">${(item.hazardous_chemical && item.hazardous_chemical.chemical_list) || "無申報化學品"
+                }</span></td>
+                        </tr>
                   </tbody>
                 </table>
               </div>
